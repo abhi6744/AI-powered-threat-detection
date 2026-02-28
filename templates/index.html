@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>SIEM: IP Detector</title>
+
+  <style>
+    body { margin:0; font-family: Arial, sans-serif; background:#1c1c1c; color:#eaeaea; }
+
+    .panel {
+      width: 720px;
+      margin: 26px auto;
+      background: #2a2a2a;
+      border: 1px solid #1a1a1a;
+      border-radius: 6px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+      overflow: hidden;
+    }
+
+    .panel-top {
+      padding: 14px 16px 8px;
+      text-align: center;
+      background: linear-gradient(#2f2f2f, #282828);
+      border-bottom: 1px solid #1a1a1a;
+    }
+    .panel-top h2 {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 800;
+      letter-spacing: 0.3px;
+    }
+    .statusline { margin-top: 6px; font-size: 13px; color: #d7d7d7; }
+    .statuspill {
+      display:inline-block; padding: 2px 8px; margin-left: 6px;
+      border-radius: 10px; background: #3a3a3a; border: 1px solid #1a1a1a;
+    }
+
+    .toolbar {
+      display:flex; justify-content:center; gap: 10px;
+      padding: 10px 12px; background: #2a2a2a;
+      border-bottom: 1px solid #1a1a1a; flex-wrap: wrap;
+    }
+
+    button {
+      border: 1px solid #111; background: #3a3a3a; color:#eaeaea;
+      padding: 7px 12px; border-radius: 4px; font-weight: 700;
+      cursor: pointer; font-size: 12px;
+    }
+    button:hover { filter: brightness(1.08); }
+
+    .btn-inspect { background:#2d7ef7; border-color:#0e4fb2; }
+    .btn-block { background:#d64b4b; border-color:#8f1d1d; }
+    .btn-allow { background:#2fbf71; border-color:#147c41; }
+
+    .table-wrap { background:#262626; padding: 10px 12px 14px; }
+    table { width: 100%; border-collapse: collapse; }
+    thead th {
+      background:#3a3a3a; color:#eaeaea; text-align:left;
+      padding: 8px 10px; font-size: 12px; border: 1px solid #1a1a1a;
+    }
+    tbody td {
+      background:#1f1f1f; padding: 10px; font-size: 13px;
+      border: 1px solid #1a1a1a; vertical-align: middle;
+    }
+    .actions { display:flex; gap: 8px; align-items:center; }
+    .muted { color:#bdbdbd; font-size: 12px; margin-right: 8px; }
+
+    .backdrop {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.65);
+      display: none; z-index: 50;
+    }
+    .modal {
+      position: fixed; left: 50%; top: 50%;
+      transform: translate(-50%, -50%);
+      width: 620px; max-width: calc(100% - 20px);
+      background: #2a2a2a; border: 1px solid #1a1a1a;
+      border-radius: 6px; display: none; z-index: 51; overflow:hidden;
+    }
+    .modal-head {
+      display:flex; justify-content:space-between; align-items:center;
+      padding: 10px 12px; background:#3a3a3a;
+      border-bottom: 1px solid #1a1a1a; font-weight: 800;
+    }
+    .modal-body { padding: 10px 12px 14px; background:#262626; }
+    .kvtable { width:100%; border-collapse: collapse; }
+    .kvtable td {
+      border: 1px solid #1a1a1a; padding: 8px 10px;
+      background:#1f1f1f; font-size: 13px;
+    }
+    .k { width: 32%; color:#cfcfcf; background:#222; font-weight: 700; }
+    .closebtn { background:#4a4a4a; border-color:#111; }
+  </style>
+</head>
+
+<body>
+  <div class="panel">
+    <div class="panel-top">
+      <h2>SIEM: IP Detector</h2>
+      <div class="statusline">Status: <span class="statuspill" id="statusPill">Idle</span></div>
+    </div>
+
+    <div class="toolbar">
+      <button type="button" onclick="startCapture()">Start Capture</button>
+      <button type="button" onclick="stopCapture()">Stop Capture</button>
+      <button type="button" onclick="resetDetection()">Reset Detection</button>
+      <button type="button" onclick="window.location.href='/blocked_ips'">View Blocked IP</button>
+      <button type="button" onclick="window.location.href='/allowed_ips'">View Allowed IP</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="width:25%;">IP Address</th>
+            <th style="width:30%;">Threat Type</th>
+            <th style="width:45%;">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="resultsBody">
+          <tr>
+            <td class="muted">No data</td>
+            <td class="muted">-</td>
+            <td class="muted">Click Start Capture.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="backdrop" id="backdrop" onclick="closeModal()"></div>
+
+  <div class="modal" id="modal">
+    <div class="modal-head">
+      <div id="modalTitle">Inspect</div>
+      <button class="closebtn" type="button" onclick="closeModal()">Close</button>
+    </div>
+    <div class="modal-body">
+      <table class="kvtable" id="kvBody"></table>
+    </div>
+  </div>
+
+  <script>
+    let pollTimer = null;
+
+    function setStatus(text) {
+      document.getElementById("statusPill").innerText = text;
+    }
+
+    function openModal(title, kvObj) {
+      document.getElementById("modalTitle").innerText = title;
+      const kvBody = document.getElementById("kvBody");
+      kvBody.innerHTML = "";
+
+      Object.entries(kvObj).forEach(([k, v]) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `<td class="k">${k}</td><td>${v}</td>`;
+        kvBody.appendChild(tr);
+      });
+
+      document.getElementById("backdrop").style.display = "block";
+      document.getElementById("modal").style.display = "block";
+    }
+
+    function closeModal() {
+      document.getElementById("backdrop").style.display = "none";
+      document.getElementById("modal").style.display = "none";
+    }
+
+    async function postJson(url, payload) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      return await res.json();
+    }
+
+    async function startCapture() {
+      await fetch("/start_capture", { method: "POST" });
+      setStatus("Capturing");
+      if (!pollTimer) pollTimer = setInterval(loadResults, 1500);
+      await loadResults();
+    }
+
+    async function stopCapture() {
+      await fetch("/stop_capture", { method: "POST" });
+      setStatus("Idle");
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    }
+
+    async function resetDetection() {
+      await fetch("/reset_detection", { method: "POST" });
+      setStatus("Idle");
+      document.getElementById("resultsBody").innerHTML =
+        '<tr><td class="muted">Reset done.</td><td class="muted">-</td><td class="muted">-</td></tr>';
+    }
+
+    async function loadResults() {
+      const res = await fetch("/get_results");
+      const data = await res.json();
+
+      const body = document.getElementById("resultsBody");
+      if (!data || data.length === 0) {
+        body.innerHTML =
+          '<tr><td class="muted">No anomaly IPs.</td><td class="muted">-</td><td class="muted">-</td></tr>';
+        return;
+      }
+
+      body.innerHTML = "";
+      data.forEach(row => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td>${row.ip}</td>
+          <td class="muted">${row.threat || "Unknown Threat"}</td>
+          <td>
+            <div class="actions">
+              <span class="muted">score: ${row.score}</span>
+              <button class="btn-inspect" type="button"
+                onclick="inspectIp('${row.ip}', '${row.threat || "Unknown"}')">Inspect</button>
+              <button class="btn-block" type="button" onclick="blockIp('${row.ip}')">Block</button>
+              <button class="btn-allow" type="button" onclick="allowIp('${row.ip}')">Allow</button>
+            </div>
+          </td>
+        `;
+        body.appendChild(tr);
+      });
+    }
+
+    async function blockIp(ip) {
+      await postJson("/block_ip", { ip });
+      loadResults();
+      openModal("Blocked IP", { "IP Address": ip, "Action": "Blocked" });
+    }
+
+    async function allowIp(ip) {
+      await postJson("/allow_ip", { ip });
+      loadResults();
+      openModal("Allowed IP", { "IP Address": ip, "Action": "Allowed" });
+    }
+
+    async function inspectIp(ip, threat) {
+      openModal("Inspect IP", {
+        "IP Address": ip,
+        "Threat Type": threat,
+        "Decision Model": "Confidence-based ML",
+        "Possible Actions": "Block or Allow"
+      });
+    }
+
+    window.addEventListener("load", async () => {
+      await loadResults();
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeModal();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Allowed IP Addresses</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#6a6a6a; margin:0; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 12px; }
+    h2 { margin: 10px 0 12px; color:#111; }
+    .back {
+      display:inline-block; margin-bottom: 10px; padding:8px 12px; border-radius: 6px;
+      background:#2d7ef7; color:#fff; text-decoration:none; font-weight:700;
+    }
+    .list { background:#0b0b0b; border-radius: 6px; padding: 8px; }
+    .row { background:#121212; color:#eaeaea; border:1px solid #2a2a2a; border-radius: 4px;
+           padding: 8px 10px; margin: 6px 0; font-size: 13px; }
+    .empty { color:#eaeaea; padding: 8px 10px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h2>Allowed IP Addresses</h2>
+    <a class="back" href="/">Back to Main Page</a>
+
+    <div class="list">
+      {% if ips and ips|length > 0 %}
+        {% for ip in ips %}
+          <div class="row">{{ ip }}</div>
+        {% endfor %}
+      {% else %}
+        <div class="empty">No allowed IPs yet.</div>
+      {% endif %}
+    </div>
+  </div>
+</body>
+</html>

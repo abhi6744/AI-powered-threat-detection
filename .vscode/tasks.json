@@ -1,0 +1,15 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CICFlowMeter: pcapng -> flows.csv",
+      "type": "shell",
+      "command": "cmd.exe",
+      "args": [
+        "/c",
+        "cd /d \"C:\\Users\\abhin\\Downloads\\TCPDUMP~1\\TCPDUMP~1\\CICFLOW~1\\CICFLOW~1\\bin\" && CICFlowMeter.bat -f \"C:\\Users\\abhin\\OneDrive\\Desktop\\SIEM_EndToEnd\\artifacts\\demo_capture.pcapng\" -c \"C:\\Users\\abhin\\OneDrive\\Desktop\\SIEM_EndToEnd\\artifacts\\flows.csv\""
+      ],
+      "problemMatcher": []
+    }
+  ]
+}
